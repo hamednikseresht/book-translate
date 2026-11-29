@@ -4,6 +4,15 @@ Turns English PDF books (philosophy, logic, cognitive science…) into typeset P
 a print-style PDF and an editable Word file. Runs on your computer; the language models are
 called through any OpenAI-compatible API, Google Gemini, or a local Ollama.
 
+## Documentation
+
+| Guide | For |
+|---|---|
+| [User Guide](docs/USER_GUIDE.md) | translating a book step by step, reviewing, quality check, costs, troubleshooting |
+| [Deployment Guide](docs/DEPLOYMENT.md) | installing on Windows, a Linux server (systemd + HTTPS proxy) or Docker; configuration; backups; security |
+| [Updating Guide](docs/UPDATING.md) | updating the app, rolling back, changing models and prices, updating finished books, making a release |
+| [Changelog](CHANGELOG.md) | what changed in each version |
+
 ## Start
 
 ```powershell

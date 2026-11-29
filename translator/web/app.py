@@ -292,7 +292,9 @@ def reset_stage(book_id: str, data: dict = Body(...)):
         raise HTTPException(409, "pause the job first")
     db.x("DELETE FROM tasks WHERE stage=?", (st,))
     if st == "translate":
-        db.x("UPDATE segments SET draft=NULL")
+        # the reviewed text is based on the old draft, so it is redone too
+        db.x("DELETE FROM tasks WHERE stage='review'")
+        db.x("UPDATE segments SET draft=NULL, final=NULL")
     elif st == "review":
         db.x("UPDATE segments SET final=NULL")
     elif st == "qa":

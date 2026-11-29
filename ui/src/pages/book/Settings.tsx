@@ -97,7 +97,7 @@ export function SettingsTab({ book, base, reload }: { book: Book; base: string; 
 
       <Card className="border-destructive/40">
         <CardHeader><CardTitle className="flex items-center gap-2"><TriangleAlert className="size-4 text-destructive" /> Redo a stage</CardTitle>
-          <CardDescription>Deletes that stage's results so it runs again (for example after changing the model). Your manual edits are kept.</CardDescription></CardHeader>
+          <CardDescription>Deletes that stage's results so it runs again (for example after changing the model). Redo translate also redoes the review. Manual edits are kept, except by Redo extract, which deletes all translations and edits.</CardDescription></CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {["extract", "glossary", "translate", "review", "qa"].map(stage => <ResetButton key={stage} stage={stage} base={base} reload={reload} disabled={book.running} />)}
         </CardContent>
