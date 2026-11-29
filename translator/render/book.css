@@ -1,0 +1,120 @@
+/* Persian print book layout for Paged.js. Variables are filled in by build.py. */
+@font-face { font-family: "BodyFa"; src: url("fonts/NotoNaskhArabic.ttf"); font-weight: 400 700; }
+@font-face { font-family: "HeadFa"; src: url("fonts/Vazirmatn.ttf"); font-weight: 100 900; }
+@font-face { font-family: "Latin"; src: url("fonts/NotoSerif.ttf"); font-weight: 100 900; font-stretch: 62.5% 100%; }
+
+@page {
+  size: var(--page-w) var(--page-h);
+  margin-top: 20mm; margin-bottom: 20mm;
+  @bottom-center { content: counter(page, persian); font-family: "HeadFa"; font-size: 9pt; color: #333; }
+}
+/* RTL book: odd pages sit on the left of the spread, binding on their right edge. */
+@page :right { margin-right: 21mm; margin-left: 15mm;
+  @top-center { content: string(chapter); font-family: "HeadFa"; font-size: 8.5pt; color: #555; } }
+@page :left  { margin-left: 21mm; margin-right: 15mm;
+  @top-center { content: string(booktitle); font-family: "HeadFa"; font-size: 8.5pt; color: #555; } }
+@page :first { margin: 0; @top-center { content: none; } @bottom-center { content: none; } }
+@page front { @top-center { content: none; } @bottom-center { content: none; } }
+@page front:left { @top-center { content: none; } }
+@page front:right { @top-center { content: none; } }
+@page chapter:first { @top-center { content: none; } }
+/* No running head on the first page of a chapter, and on blank pages. */
+@page :blank { @top-center { content: none; } @bottom-center { content: none; } }
+
+/* Root stays LTR: Paged.js cannot fragment pages when the root is RTL.
+   All content blocks are RTL instead. */
+html, body { direction: ltr; }
+section, .cover, .halftitle, .titlepage, .colophon, .toc, .notes, h1, h2, h3, p, blockquote, li { direction: rtl; }
+.pagedjs_margin-content { direction: rtl; }
+body { font-family: "BodyFa", "Latin", serif; font-size: var(--body-size); line-height: var(--lh);
+       text-align: justify; text-justify: inter-word; color: #111;
+       font-feature-settings: "kern", "liga", "calt"; hyphens: none; }
+.booktitle-string { string-set: booktitle content(text); display: none; }
+
+/* Front matter */
+/* Cover: full bleed, deep ink-blue with a faint gold eight-point-star pattern. */
+.cover { break-after: page; width: var(--page-w); height: var(--page-h);
+         background: #16324a var(--cover-tile) repeat; background-size: 15mm 15mm;
+         color: #f3e9d2; text-align: center; box-sizing: border-box; padding: 9mm; }
+.cover-frame { height: 100%; box-sizing: border-box; border: 0.8mm double #c9a75a;
+               background: radial-gradient(ellipse at center, rgba(22,50,74,0.97) 55%, rgba(22,50,74,0.75) 100%);
+               display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10mm 9mm; }
+.cover .orn { width: 38mm; color: #c9a75a; }
+.cover-top { margin-bottom: auto; } .cover-bottom { margin-top: auto; }
+.cover-title { font-family: "HeadFa"; font-weight: 800; font-size: 25pt; line-height: 1.55; color: #fbf3df; }
+.cover-rule { width: 22mm; height: 0.5mm; background: #c9a75a; margin: 7mm 0; }
+.cover-author { font-family: "HeadFa"; font-weight: 500; font-size: 14pt; }
+.cover-tr { font-family: "HeadFa"; font-weight: 300; font-size: 11pt; margin-top: 4mm; color: #e3d3ad; }
+.cover-orig { font-family: "Latin"; direction: ltr; font-size: 8.5pt; letter-spacing: 0.04em; color: #c9b88f; margin-top: 14mm; }
+
+.halftitle { page: front; break-before: right; break-after: page; text-align: center; padding-top: 55mm; }
+.halftitle .ht { font-family: "HeadFa"; font-weight: 600; font-size: 15pt; }
+.titlepage { page: front; break-before: right; break-after: page; text-align: center; padding-top: 30mm; }
+.tp-title { font-family: "HeadFa"; font-weight: 800; font-size: 21pt; line-height: 1.6; }
+.tp-orn { margin: 8mm auto; } .tp-orn .orn { width: 36mm; color: #8a6d2f; }
+.tp-author { font-family: "HeadFa"; font-size: 13pt; margin-bottom: 30mm; }
+.tp-tr { font-family: "HeadFa"; font-size: 11.5pt; color: #333; }
+.colophon { page: front; break-before: page; break-after: page; font-size: 9.5pt; padding-top: 90mm; }
+.colophon table { border-collapse: collapse; width: 100%; }
+.colophon td { padding: 1.2mm 0; vertical-align: top; }
+.colophon td:first-child { font-family: "HeadFa"; font-weight: 600; width: 32mm; }
+.colophon .ltr { direction: ltr; text-align: left; font-family: "Latin"; }
+
+.toc { page: front; break-before: right; break-after: page; }
+.toc h2 { font-family: "HeadFa"; font-weight: 800; font-size: 16pt; margin: 10mm 0 8mm; }
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc li { display: flex; align-items: baseline; margin: 1.6mm 0; }
+.toc li.l2 { padding-right: 6mm; font-size: 0.93em; }
+.toc li a { color: inherit; text-decoration: none; flex: 1; display: flex; }
+.toc li a::after { content: target-counter(attr(href), page, persian); padding-right: 2mm; }
+.toc li a .dots { flex: 1; border-bottom: 1px dotted #999; margin: 0 2mm 1.2mm; }
+
+/* Body */
+section.chapter, section.glossary { break-before: right; page: chapter; }
+h1, h2, h3 { text-align: start !important; text-align-last: start; }
+h1 { font-family: "HeadFa"; font-weight: 800; font-size: 19pt; line-height: 1.6;
+     margin: 0 0 12mm; string-set: chapter content(text); }
+.chap-head { padding-top: 26mm; margin-bottom: 4mm; }
+.chap-head .chap-orn { margin-bottom: 6mm; } .chap-head .orn { width: 30mm; color: #8a6d2f; display: block; }
+.chap-head h1 { border-bottom: 0.4pt solid #8a6d2f; padding-bottom: 4mm; }
+h2 { color: #1d3b52; }
+
+/* Back matter: bilingual glossary in two columns */
+
+h1.backmatter { margin-top: 26mm; }
+.gl-cols { columns: 2; column-gap: 7mm; column-rule: 0.3pt solid #ccc; font-size: 0.82em; line-height: 1.55; }
+.gl-letter { font-family: "HeadFa"; font-weight: 800; color: #8a6d2f; font-size: 1.15em; margin: 3mm 0 1mm;
+             break-after: avoid; border-bottom: 0.3pt solid #d8c9a3; }
+.gl-row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2.5mm; break-inside: avoid; direction: rtl; text-align: start; padding: 0.4mm 0; border-bottom: 0.2pt dotted #ddd; }
+.gl-fa { font-family: "BodyFa"; }
+.gl-dots { display: none; }
+.gl-en { font-family: "Latin"; direction: ltr; unicode-bidi: isolate; font-size: 0.92em; }
+#glossary-en, #glossary-en .gl-cols, #glossary-en .gl-row { direction: ltr; } #glossary-en h1 { direction: rtl; } #glossary-en .gl-letter { direction: ltr; font-family: "Latin"; } #glossary-en .gl-fa { direction: rtl; text-align: right; }
+h2 { font-family: "HeadFa"; font-weight: 700; font-size: 13.5pt; margin: 8mm 0 3mm; break-after: avoid; }
+h3 { font-family: "HeadFa"; font-weight: 600; font-size: 11.5pt; margin: 5mm 0 2mm; break-after: avoid; }
+p { margin: 0; text-indent: 6mm; orphans: 2; widows: 2; text-align-last: start !important; }
+p[data-split-to] { text-align-last: justify !important; }  /* paragraph continues on next page */
+p[data-split-from] { text-indent: 0; }
+h1 + p, h2 + p, h3 + p, blockquote + p { text-indent: 0; }
+blockquote { margin: 3mm 8mm 3mm 4mm; font-size: 0.92em; line-height: calc(var(--lh) - 0.1); }
+blockquote p { text-indent: 0; }
+.ltr, [lang="en"] { direction: ltr; unicode-bidi: isolate; font-family: "Latin"; }
+.untranslated { direction: ltr; text-align: left; font-family: "Latin"; font-size: 0.85em; line-height: 1.45;
+                text-indent: -5mm; padding-left: 5mm; margin: 0 0 1.5mm; }
+
+/* Term footnotes (Latin original at first occurrence) */
+.fn { float: footnote; font-family: "Latin"; font-size: 8pt; line-height: 1.4; direction: ltr; text-align: left; text-indent: 0; }
+/* Numbers are written into the HTML (Paged.js counters are unreliable in markers). */
+.fn::footnote-call { content: none; }
+.fn::footnote-marker { content: none; }
+.fnref { font-family: "HeadFa"; font-size: 0.65em; line-height: 0; }
+@page { @footnote { border-top: 0.5pt solid #888; padding-top: 1.5mm; margin-top: 3mm; } }
+
+/* Author's notes, set as chapter endnotes */
+.notes { margin-top: 8mm; font-size: 0.85em; line-height: 1.6; }
+.notes h3 { font-size: 11pt; }
+.notes p { text-indent: 0; margin-bottom: 1.5mm; }
+
+.gl-cols, .gl-row span { text-align: start !important; text-align-last: start !important; text-justify: none; }
+.srcref { font-family: "HeadFa"; font-size: 0.65em; line-height: 0; vertical-align: super; color: #555; }
+

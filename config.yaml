@@ -1,0 +1,90 @@
+# Persian Book Translator configuration.
+# API keys go in .env (see .env.example), never here.
+
+paths:
+  originals: original
+  work: work
+  output: output
+
+# Provider definitions. "kind" is openai_compat or gemini.
+# batch: true uses the provider's asynchronous Batch API (about half price).
+providers:
+  openai:
+    kind: openai_compat
+    base_url: https://api.openai.com/v1
+    key_env: OPENAI_API_KEY
+    batch_supported: true
+  deepseek:
+    kind: openai_compat
+    base_url: https://api.deepseek.com
+    key_env: DEEPSEEK_API_KEY
+    batch_supported: false
+  gemini:
+    kind: gemini
+    key_env: GEMINI_API_KEY
+    batch_supported: true
+  ollama:
+    kind: openai_compat
+    base_url: http://127.0.0.1:11434/v1
+    key_env: ""
+    batch_supported: false
+    local: true
+  custom:
+    kind: openai_compat
+    base_url: http://127.0.0.1:8000/v1
+    key_env: CUSTOM_API_KEY
+    batch_supported: false
+
+# Which provider/model each stage uses. Editable in the web UI per book.
+stages:
+  glossary:  {provider: openai, model: gpt-4.1, batch: false}
+  translate: {provider: openai, model: gpt-4.1, batch: true}
+  review:    {provider: openai, model: gpt-4.1, batch: true}
+  # Quality judge: use a different model family than the translator for an independent opinion.
+  qa:        {provider: nyxos, model: qwen3.8-flash, batch: false, no_thinking: true,
+              fallbacks: [gpt-6-luna]}   # used in order if the main model is unavailable
+  # Optional second judge (a strong model) that only re-checks paragraphs the first judge flagged.
+  qa2:       {provider: openai, model: "", batch: false}
+
+qa:
+  sample_rate: 0.15         # share of translated chunks the judge scores (1.0 = all)
+  chunk_tokens: 1500        # larger chunks = fewer calls, less repeated prompt overhead
+  flag_below: 4             # paragraphs with overall score below this are flagged
+  confirm_below: 5          # with a confirm judge: first-judge scores below this are re-checked by it
+  max_usd_per_run: 0.5      # the quality check pauses itself if one run spends more than this (0 = no cap)
+
+# USD per 1M tokens (input, output) for cost estimates. Batch is assumed 50% off.
+prices:
+  gpt-4.1: [2.0, 8.0]
+  gpt-4.1-mini: [0.4, 1.6]
+  gpt-5: [1.25, 10.0]
+  deepseek-chat: [0.27, 1.10]
+  gemini-2.5-pro: [1.25, 10.0]
+  gemini-2.5-flash: [0.30, 2.50]
+
+# OCR for pages without a text layer. engine: ollama (vision model) or rapidocr.
+ocr:
+  engine: ollama
+  model: glm-ocr:bf16
+  base_url: http://127.0.0.1:11434
+  dpi: 200
+
+job:
+  chunk_tokens: 1300        # source tokens per translation request (paragraphs never split)
+  concurrency: 4            # parallel sync requests
+  max_attempts: 5
+  request_timeout: 300
+  batch_poll_seconds: 60
+  temperature: 0.3
+  auto_approve_glossary: true   # autopilot approves the model's glossary; turn off to review it first
+
+render:
+  page_size: roqee          # roqee (148x210mm) or vaziri (170x240mm)
+  body_font: Noto Naskh Arabic
+  heading_font: Vazirmatn
+  latin_font: Noto Serif
+  body_size_pt: 11.5
+  line_height: 1.85
+  translator: ""            # name printed on title page
+  term_footnotes: true      # Latin original of glossary terms as footnote at first use
+  persian_digits: true

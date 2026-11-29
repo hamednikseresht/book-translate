@@ -1,0 +1,22 @@
+# Secrets and personal settings
+.env
+providers.local.yaml
+
+# Books, translations and job state (copyrighted material, large files)
+original/
+output/
+work/
+*.pdf
+*.docx
+
+# Build artefacts
+ui/node_modules/
+translator/web/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Tools
+graphify-out/
+.claude/
+*.tsbuildinfo

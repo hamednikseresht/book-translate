@@ -1,0 +1,14 @@
+pymupdf
+fastapi
+uvicorn[standard]
+httpx
+openai
+google-genai
+playwright
+pypandoc-binary
+rapidocr-onnxruntime
+pyyaml
+python-dotenv
+jinja2
+python-multipart
+pytest

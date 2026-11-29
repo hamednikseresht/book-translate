@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Persian Book Translator</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url("/fonts/Vazirmatn.ttf")}
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#6b6b70;--line:#e3e1dc;--acc:#2f5d50;--bad:#b3261e;--warn:#9a6700;--ok:#2e7d32}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card);display:flex;gap:12px;align-items:center}
+header h1{font-size:17px;margin:0}main{max-width:1200px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+h2{font-size:15px;margin:0 0 10px}button{font:inherit;padding:6px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mute{color:var(--mute)}
+table{border-collapse:collapse;width:100%}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.bar{height:8px;background:#ecebe7;border-radius:4px;overflow:hidden;min-width:140px}.bar i{display:block;height:100%;background:var(--acc)}
+.fa{direction:rtl;text-align:right;font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.9}
+.pill{font-size:12px;padding:1px 8px;border-radius:10px;background:#ecebe7}.pill.running{background:#dbeee6}.pill.error{background:#f6d9d6}.pill.awaiting_glossary{background:#fbeccb}
+input,select,textarea{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px}textarea{width:100%;min-height:70px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+pre{background:#1e1e1e;color:#ddd;padding:10px;border-radius:8px;max-height:260px;overflow:auto;font-size:12px;white-space:pre-wrap}
+a{color:var(--acc)}.tabs button.on{background:var(--ink);color:#fff}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>Persian Book Translator</h1><span class="mute">PDF → ترجمهٔ فارسی → کتاب</span><span style="flex:1"></span><a href="#" onclick="showList();return false">All books</a> <a href="#" onclick="showProviders();return false">Providers</a> <a href="#" onclick="showPricing();return false">Pricing</a></header>
+<main id="app"></main>
+<script>
+const $ = s => document.querySelector(s);
+const api = async (url, opt={}) => { const r = await fetch(url, {headers:{'Content-Type':'application/json'}, ...opt, body: opt.body?JSON.stringify(opt.body):undefined});
+  if(!r.ok){ const t = await r.text(); alert(t); throw t } return r.json() };
+const esc = s => (s??'').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const bar = c => c && c.total ? `<div class="bar"><i style="width:${100*c.done/c.total}%"></i></div><span class="mute">${c.done}/${c.total}${c.failed?` · <span class=bad>${c.failed} failed</span>`:''}</span>` : '<span class="mute">—</span>';
+let timer=null, current=null, cfg=null, segOffset=0, segChapter='';
+
+async function showList(){ current=null; clearInterval(timer);
+  const books = await api('/api/books');
+  $('#app').innerHTML = `<div class="card"><h2>Books in <code>original/</code></h2><table><tr><th>Book</th><th>State</th><th>Glossary</th><th>Translate</th><th>Review</th><th>Cost</th><th></th></tr>
+  ${books.map(b=>`<tr><td>${esc(b.name)}</td><td><span class="pill ${b.state}">${b.state}</span></td>
+   <td>${bar(b.progress.glossary)}</td><td>${bar(b.progress.translate)}</td><td>${bar(b.progress.review)}</td><td>${b.cost?('$'+b.cost.usd.toFixed(2)+(b.cost.complete?'':' +?')):'—'}</td>
+   <td><button class="p" onclick="showBook('${b.id}')">Open</button></td></tr>`).join('')}</table>
+   <p class="mute">Put more PDFs into the <code>original</code> folder and reload.</p></div>`;
+  timer=setInterval(()=>{ if(!current) showList() }, 5000);
+}
+
+async function showProviders(){ current=null; clearInterval(timer);
+  const ps = await api('/api/providers');
+  $('#app').innerHTML = `<div class="card"><h2>LLM providers</h2>
+   <table><tr><th>Name</th><th>Type</th><th>Base URL</th><th>Key</th><th>Batch</th><th></th></tr>
+   ${ps.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.user?'':' <span class=mute>(built-in)</span>'}</td><td>${p.kind}${p.kind==='openai_compat'?' · '+(p.api_mode||'auto'):''}${p.local?' · local':''}</td>
+     <td class=mute>${esc(p.base_url)}</td><td>${p.has_key?'<span class=ok>set</span>':'<span class=bad>missing</span>'}</td><td>${p.batch_supported?'yes':'—'}</td>
+     <td><button onclick='editProv(${JSON.stringify(p)})'>Edit</button> ${p.user?`<button onclick="delProv('${p.name}')">Delete</button>`:''}</td></tr>`).join('')}</table></div>
+  <div class="card"><h2 id="pf_title">Add provider</h2>
+   <p class=mute>Any service that works with the OpenAI SDK: set its base URL (the value you would pass to <code>OpenAI(base_url=...)</code>) and API key. The key is saved in <code>.env</code>, never shown again.</p>
+   <table>
+    <tr><td>Name</td><td><input id="pf_name" placeholder="myapi" size="20"> <span class=mute>lowercase letters, digits, _</span></td></tr>
+    <tr><td>Type</td><td><select id="pf_kind"><option value="openai_compat">OpenAI-compatible (chat completions)</option><option value="gemini">Google Gemini SDK</option></select></td></tr>
+    <tr><td>API</td><td><select id="pf_api"><option value="auto">Auto (chat completions, switch to Responses per model if needed)</option><option value="chat">Chat Completions only</option><option value="responses">Responses API only</option></select></td></tr>
+    <tr><td>Base URL</td><td><input id="pf_url" placeholder="https://api.example.com/v1" size="50"></td></tr>
+    <tr><td>API key</td><td><input id="pf_key" type="password" size="50" autocomplete="off" placeholder="leave empty to keep the current key"></td></tr>
+    <tr><td>Options</td><td><label><input type="checkbox" id="pf_batch"> supports OpenAI Batch API (/v1/batches)</label>
+      <label><input type="checkbox" id="pf_local"> local server (no key, one request at a time)</label></td></tr></table>
+   <div class="row" style="margin-top:8px"><button class="p" onclick="saveProv()">Save provider</button><button onclick="editProv(null)">Clear</button></div></div>
+  <div class="card"><h2>Test a provider</h2><div class="row">
+   <select id="pt_name">${ps.map(p=>`<option>${p.name}</option>`).join('')}</select>
+   <input id="pt_model" list="pt_models" placeholder="model name" size="28"><datalist id="pt_models"></datalist>
+   <button onclick="listModels()">List models</button><button class="p" onclick="testProv()">Test</button></div>
+   <div id="pt_out" style="margin-top:8px"></div></div>
+  <div class="card"><h2>Model price (for cost estimates)</h2><div class="row">
+   <input id="pr_model" placeholder="model name" size="28"> input $<input id="pr_in" size="6"> output $<input id="pr_out" size="6"> per 1M tokens
+   <button onclick="savePrice()">Save price</button></div></div>`;
+}
+let pricingBook = '';
+async function showPricing(){ current=null; clearInterval(timer);
+  const [ps, books] = await Promise.all([api('/api/providers'), api('/api/books')]);
+  if(!pricingBook){ const b = books.find(b=>b.state!=='new'); pricingBook = b ? b.id : '' }
+  const d = await api('/api/pricing?book='+encodeURIComponent(pricingBook));
+  const e = d.estimate;
+  const money = v => v==null?'—':'$'+(v<0.01?v.toFixed(4):v.toFixed(2));
+  const used = {}; if(pricingBook){ const bk = await api('/api/book/'+pricingBook); for(const [st,s] of Object.entries(bk.settings)) if(s.model) (used[s.model]=used[s.model]||[]).push(st==='qa'?'judge':st==='qa2'?'confirm':st) }
+  $('#app').innerHTML = `<div class="card"><h2>Model prices</h2>
+   <div class="row"><span>Import the published price list from</span><select id="imp_p">${ps.filter(p=>p.kind==='openai_compat'&&!p.local).map(p=>`<option>${p.name}</option>`).join('')}</select>
+    <button class="p" onclick="importPrices()">Import prices</button><span id="imp_out" class=mute></span></div>
+   <p class=mute>USD per 1 million tokens. Prices come from your provider's <code>/api/pricing</code> list when it has one (New API / One API gateways), otherwise enter them by hand below. Batch jobs are charged at 50%.</p>
+   <div class="row"><span>Cost columns for book:</span><select id="pr_book" onchange="pricingBook=this.value;showPricing()">${books.filter(b=>b.state!=='new').map(b=>`<option value="${b.id}" ${b.id===pricingBook?'selected':''}>${esc(b.name.slice(0,60))}</option>`).join('')}</select>
+    ${e?`<span class=mute>${e.source_tokens.toLocaleString()} source tokens · judge sample ${Math.round(e.profile.qa_sample_rate*100)}%</span>`:''}</div>
+   <table style="margin-top:8px"><tr><th>Model</th><th>Input /1M</th><th>Output /1M</th>${e?'<th>Translate whole book<br><span class=mute>glossary + translate + review</span></th><th>Quality judge<br><span class=mute>at sample rate</span></th>':''}<th>Source</th><th>Used for</th></tr>
+   ${d.rows.map(r=>`<tr${used[r.model]?' style="background:#eef6f1"':''}><td><b>${esc(r.model)}</b></td><td>$${r.input}</td><td>$${r.output}</td>
+     ${e?`<td>${money(r.book_translate_usd)}</td><td>${money(r.book_judge_usd)}</td>`:''}
+     <td class=mute>${esc(r.source||'config.yaml')}${r.provider?' · '+esc(r.provider):''}${r.note?'<br>'+esc(r.note):''}</td><td>${(used[r.model]||[]).join(', ')}</td></tr>`).join('')}</table>
+   <p class=mute>Cheapest first. Estimates use this book's size and are approximate (±30%); the book page shows the actual cost after a run.</p></div>
+  <div class="card"><h2>Set a price by hand</h2><div class="row">
+   <input id="pr_model" placeholder="model name" size="28"> input $<input id="pr_in" size="6"> output $<input id="pr_out" size="6"> per 1M tokens
+   <button onclick="savePrice().then(showPricing)">Save price</button></div></div>`;
+}
+async function importPrices(){ $('#imp_out').textContent='Reading price list...';
+  try { const r = await api('/api/pricing/import',{method:'POST',body:{provider:$('#imp_p').value}});
+    $('#imp_out').textContent = `Imported ${r.imported} prices${r.skipped.length?`, skipped ${r.skipped.length} per-request models`:''}.`; setTimeout(showPricing, 800) }
+  catch(e){ $('#imp_out').textContent='' } }
+function editProv(p){ p = p || {name:'',kind:'openai_compat',base_url:'',batch_supported:false,local:false};
+  $('#pf_title').textContent = p.name ? `Edit provider: ${p.name}` : 'Add provider';
+  $('#pf_name').value=p.name; $('#pf_name').readOnly=!!p.name; $('#pf_kind').value=p.kind; $('#pf_url').value=p.base_url;
+  $('#pf_api').value=p.api_mode||'auto'; $('#pf_key').value=''; $('#pf_batch').checked=p.batch_supported; $('#pf_local').checked=p.local; $('#pf_name').scrollIntoView({block:'center'}) }
+async function saveProv(){ await api('/api/providers',{method:'POST',body:{name:$('#pf_name').value,kind:$('#pf_kind').value,base_url:$('#pf_url').value,
+  api_key:$('#pf_key').value,api_mode:$('#pf_api').value,batch_supported:$('#pf_batch').checked,local:$('#pf_local').checked}}); cfg=null; showProviders() }
+async function delProv(n){ if(!confirm(`Delete provider ${n}? Its key stays in .env.`)) return; await api('/api/providers/'+n,{method:'DELETE'}); cfg=null; showProviders() }
+async function listModels(){ $('#pt_out').textContent='Loading models...'; const r = await api(`/api/providers/${$('#pt_name').value}/models`);
+  $('#pt_models').innerHTML = r.models.map(m=>`<option value="${esc(m)}">`).join('');
+  $('#pt_out').innerHTML = r.error?`<span class=bad>${esc(r.error)}</span>`:`<span class=mute>${r.models.length} models: ${esc(r.models.slice(0,60).join(', '))}${r.models.length>60?' …':''}</span>` }
+async function testProv(){ $('#pt_out').textContent='Testing...'; const r = await api(`/api/providers/${$('#pt_name').value}/test`,{method:'POST',body:{model:$('#pt_model').value}});
+  $('#pt_out').innerHTML = `<span class="${r.ok?'ok':'bad'}">${r.ok?'✓ works':'✗ failed'}</span> <span class=mute>${esc(r.detail)}</span>` }
+async function savePrice(){ await api('/api/prices',{method:'POST',body:{model:$('#pr_model').value,input:$('#pr_in').value,output:$('#pr_out').value}}); alert('Saved') }
+async function fillModels(st){ const r = await api(`/api/providers/${$('#p_'+st).value}/models`); $('#dl_'+st).innerHTML = r.models.map(m=>`<option value="${esc(m)}">`).join('') }
+
+async function showBook(id){ current=id; clearInterval(timer); cfg = await api('/api/config'); segOffset=0; await renderBook(); timer=setInterval(refresh, 2500) }
+
+async function refresh(){ if(!current) return; const b = await api('/api/book/'+current); paintStatus(b) }
+
+function paintStatus(b){
+  const j=b.job||{};
+  if(b.chapters.length && $('#chsel') && !$('#chsel').options.length){ renderBook(); return }
+  $('#st').innerHTML = `<span class="pill ${j.state||'idle'}">${j.state||'idle'}</span> ${j.stage?`stage: <b>${j.stage}</b>`:''}
+   <div style="margin-top:6px">${esc(j.message||'')}</div>${j.error?`<div class="bad">${esc(j.error)}</div>`:''}
+   <table style="margin-top:8px"><tr><td>Extract</td><td>${b.extracted?`<span class=ok>done</span> <span class=mute>${b.extract_stats.pages} pages, OCR on ${b.extract_stats.ocr_pages.length}</span>`:(j.progress&&j.progress.extract?`${j.progress.extract[0]}/${j.progress.extract[1]} pages`:'—')}</td></tr>
+   <tr><td>Glossary</td><td>${bar(b.counts.glossary)} ${b.glossary_approved?'<span class=ok>approved</span>':''}</td></tr>
+   <tr><td>Translate</td><td>${bar(b.counts.translate)}</td></tr><tr><td>Review</td><td>${bar(b.counts.review)}</td></tr>
+   <tr><td>Actual cost</td><td id="costcell">—</td></tr>
+   <tr><td>Output</td><td>${b.outputs.map(o=>`<a href="/api/book/${b.id}/file/${encodeURIComponent(o)}">${esc(o)}</a>`).join(' · ')||'—'}</td></tr></table>`;
+  paintCost();
+  document.querySelectorAll('.needstop').forEach(x=>x.disabled=b.running);
+  $('#pause').disabled=!b.running;
+  $('#fails').innerHTML = b.failed.length?`<h2>Failed chunks (${b.failed.length})</h2><button onclick="act('retry_failed')">Retry all failed</button>
+   <table>${b.failed.map(f=>`<tr><td>${f.stage}</td><td class=mute>segments ${f.segs[0]}–${f.segs.at(-1)}</td><td class=bad>${esc(f.error)}</td></tr>`).join('')}</table>`:'';
+}
+
+async function paintCost(){
+  const c = await api(`/api/book/${current}/cost`); const el = $('#costcell'); if(!el) return;
+  const usd = v => v==null?'<span class=bad>no price</span>':'$'+v.toFixed(v<1?4:2);
+  if(!Object.keys(c.stages).length){ el.innerHTML='<span class=mute>nothing spent yet</span>'; return }
+  el.innerHTML = `<b>${usd(c.total_usd)}</b> <span class=mute>· ${c.tokens_in.toLocaleString()} input / ${c.tokens_out.toLocaleString()} output tokens</span>
+   ${c.complete?'':`<div class=bad>No price set for: ${c.missing_prices.map(esc).join(', ')} — add it on the Providers page; total excludes it.</div>`}
+   <table style="margin-top:4px">${Object.entries(c.stages).map(([st,s])=>s.rows.map(r=>`<tr class=mute><td>${st==='qa'?'quality judge':st==='qa2'?'confirm judge':st}</td>
+    <td>${esc(r.provider)}/${esc(r.model)}${r.batch?' · batch':''}${r.model_assumed?' *':''}</td><td>${r.tokens_in.toLocaleString()} in / ${r.tokens_out.toLocaleString()} out</td><td>${usd(r.usd)}</td></tr>`).join('')).join('')}</table>
+   ${Object.values(c.stages).some(s=>s.rows.some(r=>r.model_assumed))?'<div class=mute>* tokens recorded before per-model tracking; model taken from current settings.</div>':''}`;
+}
+
+async function renderBook(){
+  const b = await api('/api/book/'+current);
+  const provOpts = sel => cfg.providers.map(p=>`<option ${p===sel?'selected':''}>${p}</option>`).join('');
+  const chOpts = b.chapters.map(c=>`<option value="${c.no}">${c.no}. ${esc(c.title)}</option>`).join('');
+  $('#app').innerHTML = `
+  <div class="card"><h2>${esc(b.name)}</h2><div id="st"></div></div>
+  <div class="card"><h2>Run</h2>
+   <div class="row">
+    <button class="needstop" onclick="healthCheck()">Health check</button>
+    <button class="needstop" onclick="start('extract')">1. Extract text</button>
+    <button class="needstop" onclick="start('glossary')">2. Build glossary</button>
+    <button class="needstop p" onclick="start('render')">3. Translate + review + typeset all</button>
+    <button id="pause" onclick="act('stop')">Pause</button>
+    <button class="needstop" onclick="start('render_only')">Render PDF/DOCX now</button>
+   </div>
+   <div class="row" style="margin-top:10px"><span>Sample first:</span><select id="chsel">${chOpts}</select>
+    <button class="needstop" onclick="sample()">Translate this chapter only</button>
+    <button class="needstop" onclick="est()">Cost estimate (all)</button><span id="est" class="mute"></span></div>
+   <div id="health" style="margin-top:10px"></div><div id="fails" style="margin-top:10px"></div></div>
+  <div class="grid2">
+  <div class="card"><h2>Models per stage</h2><table>${['glossary','translate','review','qa','qa2'].map(st=>`<tr><td>${st==='qa'?'quality judge':st==='qa2'?'confirm flagged<br><span class=mute>optional strong judge</span>':st}</td>
+    <td><select id="p_${st}" onchange="fillModels('${st}')">${provOpts(b.settings[st].provider)}</select></td>
+    <td><input id="m_${st}" value="${esc(b.settings[st].model)}" size="18" list="dl_${st}" onfocus="if(!$('#dl_${st}').options.length) fillModels('${st}')"><datalist id="dl_${st}"></datalist>
+      <div><input id="fb_${st}" value="${esc((b.settings[st].fallbacks||[]).join(', '))}" size="18" placeholder="fallback models, comma-separated" title="Used in order if the main model is suspended or unavailable. Same provider, or provider:model"></div></td>
+    <td><label><input type="checkbox" id="b_${st}" ${b.settings[st].batch?'checked':''}> batch</label>
+    <label title="Turns off hidden reasoning on models that support it (e.g. Qwen): much faster and cheaper"><input type="checkbox" id="nt_${st}" ${b.settings[st].no_thinking?'checked':''}> no thinking</label></td></tr>`).join('')}</table>
+    <p class="mute">Batch = provider Batch API (≈50% cheaper, results within 24 h); ignored for providers without batch support. Add your own providers on the <a href="#" onclick="showProviders();return false">Providers</a> page.</p>
+    <button class="needstop" onclick="saveSettings()">Save</button>
+    <span class="mute">Redo a stage:</span> <select id="rs"><option>translate</option><option>review</option><option>glossary</option><option>extract</option></select> <button class="needstop" onclick="resetStage()">Reset</button></div>
+  <div class="card"><h2>Book details (title page)</h2><table>
+    <tr><td>Persian title</td><td><input class="fa" id="title_fa" value="${esc(b.meta.title_fa)}" style="width:100%"></td></tr>
+    <tr><td>Persian author</td><td><input class="fa" id="author_fa" value="${esc(b.meta.author_fa)}" style="width:100%"></td></tr>
+    <tr><td>Translator</td><td><input class="fa" id="translator" value="${esc(b.meta.translator||'')}" style="width:100%"></td></tr>
+    <tr><td>Original title</td><td><input id="title_en" value="${esc(b.meta.title_en)}" style="width:100%"></td></tr>
+    <tr><td>Original author</td><td><input id="author_en" value="${esc(b.meta.author_en)}" style="width:100%"></td></tr></table>
+    <button onclick="saveMeta()">Save</button></div></div>
+  <div class="card"><div class="row tabs"><button id="tg" onclick="tab('g')">Glossary</button><button id="tv" onclick="tab('v')">Translation viewer</button><button id="tq" onclick="tab('q')">Quality</button><button id="tl" onclick="tab('l')">Log</button></div><div id="tabc" style="margin-top:10px"></div></div>`;
+  paintStatus(b); if(b.health) paintHealth(b.health); tab(b.job.state==='awaiting_glossary'?'g':'v');
+}
+
+function paintHealth(rep){ $('#health').innerHTML = '<table>'+rep.map(c=>`<tr><td class="${c.ok?'ok':(c.required?'bad':'mute')}">${c.ok?'✓':'✗'}</td><td>${esc(c.name)}</td><td class=mute>${esc(c.detail)}</td></tr>`).join('')+'</table>' }
+async function healthCheck(){ $('#health').textContent='Checking...'; paintHealth(await api(`/api/book/${current}/health`,{method:'POST'})) }
+async function start(until){ await api(`/api/book/${current}/start`,{method:'POST',body:{until}}); refresh() }
+async function sample(){ const ch=+$('#chsel').value; await api(`/api/book/${current}/start`,{method:'POST',body:{until:'render',chapters:[ch]}}); refresh() }
+async function act(a){ await api(`/api/book/${current}/${a}`,{method:'POST'}); refresh() }
+async function est(){ const e = await api(`/api/book/${current}/estimate`); $('#est').innerHTML = `${e.source_tokens.toLocaleString()} source tokens · ` +
+   Object.entries(e.stages).map(([k,v])=>`${k}: ${v.usd===null?'no price for '+v.model:'$'+v.usd}`).join(' · ') + ` · <b>total ≈ $${e.total_usd}</b>` }
+async function saveSettings(){ const stages={}; for(const st of ['glossary','translate','review','qa','qa2']) stages[st]={provider:$('#p_'+st).value, model:$('#m_'+st).value, batch:$('#b_'+st).checked, no_thinking:$('#nt_'+st).checked, fallbacks:$('#fb_'+st).value.split(',').map(x=>x.trim()).filter(Boolean)};
+  await api(`/api/book/${current}/settings`,{method:'POST',body:{stages}}); renderBook() }
+async function saveMeta(){ const meta={}; for(const k of ['title_fa','author_fa','translator','title_en','author_en']) meta[k]=$('#'+k).value;
+  await api(`/api/book/${current}/settings`,{method:'POST',body:{meta}}); alert('Saved') }
+async function resetStage(){ const st=$('#rs').value; if(!confirm(`Delete all ${st} results and redo that stage? Manual edits are kept.`)) return;
+  await api(`/api/book/${current}/reset_stage`,{method:'POST',body:{stage:st}}); renderBook() }
+
+async function tab(t){ document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on')); $('#t'+t).classList.add('on');
+  if(t==='g') return glossaryTab(); if(t==='l') return logTab(); if(t==='q') return qaTab(); return viewerTab() }
+
+async function glossaryTab(){
+  const g = await api(`/api/book/${current}/glossary`); const books = await api('/api/books');
+  $('#tabc').innerHTML = `<div class="row"><button class="p" onclick="saveGlossary(true)">Save & approve glossary</button><button onclick="saveGlossary(false)">Save</button>
+   <button onclick="addTerm()">Add term</button><span class=mute>Import approved terms from</span><select id="impsel">${books.filter(b=>b.id!==current).map(b=>`<option value="${b.id}">${esc(b.name.slice(0,50))}</option>`).join('')}</select><button onclick="importG()">Import</button></div>
+   <p class=mute>${g.length} terms. After approving, press “Translate + review + typeset all” (or “Translate this chapter only”).</p>
+   <table id="gt"><tr><th>English term</th><th>Persian</th><th>Note</th><th>Delete</th></tr>${g.map(r=>gRow(r)).join('')}</table>`;
+}
+const gRow = r => `<tr><td><input value="${esc(r.term)}" data-k="term" ${r.term?'readonly':''}></td><td><input class="fa" value="${esc(r.fa)}" data-k="fa" size="28"></td><td><input value="${esc(r.note)}" data-k="note" size="30"></td><td><input type="checkbox" data-k="delete"> ${r.approved?'<span class=ok>✓</span>':''}</td></tr>`;
+function addTerm(){ $('#gt').insertAdjacentHTML('beforeend', gRow({term:'',fa:'',note:''})) }
+async function saveGlossary(approve){ const rows=[...$('#gt').querySelectorAll('tr')].slice(1).map(tr=>{const o={}; tr.querySelectorAll('input').forEach(i=>o[i.dataset.k]=i.type==='checkbox'?i.checked:i.value); return o});
+  await api(`/api/book/${current}/glossary`,{method:'POST',body:{rows,approve}}); glossaryTab(); refresh() }
+async function importG(){ const r = await api(`/api/book/${current}/glossary/import`,{method:'POST',body:{from:$('#impsel').value}}); alert(`Imported ${r.imported} terms`); glossaryTab() }
+
+async function viewerTab(){
+  const d = await api(`/api/book/${current}/segments?offset=${segOffset}&limit=30`);
+  $('#tabc').innerHTML = `<div class="row"><button onclick="segOffset=Math.max(0,segOffset-30);viewerTab()">‹ Prev</button><span class=mute>${segOffset+1}–${Math.min(segOffset+30,d.total)} of ${d.total}</span><button onclick="segOffset+=30;viewerTab()">Next ›</button></div>
+  <table>${d.rows.map(s=>`<tr><td class=mute style="width:60px">p.${s.page}<br>${s.kind}${s.keep_latin?'<br>kept':''}</td><td style="width:45%">${esc(s.src)}</td>
+   <td class="fa">${s.manual?`<div><b>✎</b> ${esc(s.manual)}</div>`:''}${s.final?`<div>${esc(s.final)}</div>`:(s.draft?`<div class=mute>${esc(s.draft)}</div>`:'')}
+   <details><summary class=mute style="direction:ltr;text-align:left">edit</summary><textarea class="fa" id="e${s.id}">${esc(s.manual||s.final||s.draft||'')}</textarea><button onclick="saveSeg(${s.id})">Save edit</button></details></td></tr>`).join('')}</table>`;
+}
+async function saveSeg(id){ await api(`/api/book/${current}/segment/${id}`,{method:'POST',body:{manual:$('#e'+id).value}}); viewerTab() }
+async function qaTab(){
+  const r = await api(`/api/book/${current}/qa`);
+  const sc = v => v==null?'—':`<b class="${v>=4.5?'ok':v>=3.5?'':'bad'}">${v}</b>`;
+  const chOpts = [...document.querySelectorAll('#chsel option')].map(o=>o.outerHTML).join('');
+  $('#tabc').innerHTML = `
+  <div class="row"><button class="p needstop" onclick="qaRun(false)">Run quality check (all translated)</button>
+   <select id="qach"><option value="">all chapters</option>${chOpts}</select><button class="needstop" onclick="qaRun(true)">Check chosen chapter</button>
+   <span>sample</span><select id="qarate"><option value="0.1">10%</option><option value="0.3" selected>30%</option><option value="0.5">50%</option><option value="1">100%</option></select>
+   <button class="needstop" onclick="qaReset()">Clear scores</button>
+   <span class=mute>Judge model is set under “Models per stage → quality judge”. Use a different model family than the translator.</span></div>
+  <div class="grid2" style="margin-top:10px"><div>
+   <table><tr><td>Translated paragraphs</td><td>${r.translated}</td></tr>
+    <tr><td>Judged (sample)</td><td>${r.judged} (${Math.round(r.coverage*100)}%)</td></tr>
+    <tr><td>Print-ready (score 4–5)</td><td>${r.print_ready_share==null?'—':Math.round(r.print_ready_share*100)+'%'}</td></tr>
+    <tr><td>Averages</td><td>overall ${sc(r.averages.overall)} · accuracy ${sc(r.averages.accuracy)} · completeness ${sc(r.averages.completeness)} · terminology ${sc(r.averages.terminology)} · fluency ${sc(r.averages.fluency)}</td></tr>
+    <tr><td>Score distribution</td><td>${[5,4,3,2,1].map(i=>`${i}: ${r.distribution[i]}`).join(' · ')}</td></tr>
+    <tr><td>Glossary misses</td><td>${r.term_flag_count} paragraph(s)</td></tr></table></div>
+   <div><table><tr><th>Chapter</th><th>Judged</th><th>Overall</th><th>Accuracy</th><th>Fluency</th></tr>
+    ${r.chapters.map(c=>`<tr><td>${c.no}. ${esc(c.title)}</td><td>${c.judged}</td><td>${sc(c.overall)}</td><td>${sc(c.accuracy)}</td><td>${sc(c.fluency)}</td></tr>`).join('')}</table></div></div>
+  <h2 style="margin-top:14px">Flagged paragraphs (overall &lt; ${r.flag_below}) — worst first</h2>
+  ${r.flagged.length?`<div class="row"><button onclick="qaFix(${JSON.stringify(r.flagged.filter(f=>f.fixed).map(f=>f.id))})">Apply all judge fixes</button>
+    <button onclick="qaRetr(${JSON.stringify(r.flagged.map(f=>f.id))})">Re-translate all flagged</button></div>`:'<p class=mute>None.</p>'}
+  <table>${r.flagged.map(f=>`<tr><td class=mute style="width:90px">p.${f.page}<br>overall <b class=bad>${f.scores.overall}</b><br>acc ${f.scores.accuracy} · comp ${f.scores.completeness}<br>term ${f.scores.terminology} · flu ${f.scores.fluency}${f.edited_since?'<br><i>edited since</i>':''}</td>
+   <td style="width:38%">${esc(f.en)}${f.back_translation?`<div class=mute style="margin-top:6px"><b>Back-translation:</b> ${esc(f.back_translation)}</div>`:''}</td>
+   <td><div class="fa">${esc(f.fa)}</div>
+    <ul style="margin:6px 0">${f.issues.map(i=>`<li class="fa" style="text-align:right">${esc(i)}</li>`).join('')}${f.terms.map(i=>`<li class="fa mute">${esc(i)}</li>`).join('')}</ul>
+    ${f.fixed?`<details><summary class=mute>Judge's correction</summary><div class="fa">${esc(f.fixed)}</div></details>`:''}
+    <div class="row"><button ${f.fixed?'':'disabled'} onclick="qaFix([${f.id}])">Apply fix</button><button onclick="qaRetr([${f.id}])">Re-translate</button></div></td></tr>`).join('')}</table>
+  <details style="margin-top:12px"><summary><b>Glossary misses (${r.term_flag_count})</b></summary>
+   <table>${r.term_flags.map(t=>`<tr><td class=mute>p.${t.page}</td><td>${esc(t.en)}</td><td class="fa">${t.issues.map(esc).join('<br>')}</td></tr>`).join('')}</table></details>`;
+}
+async function qaRun(oneCh){ const ch = oneCh && $('#qach').value ? [+$('#qach').value] : null; await api(`/api/book/${current}/qa/run`,{method:'POST',body:{chapters:ch, sample_rate:+$('#qarate').value}}); refresh(); setTimeout(qaTab, 1500) }
+async function qaReset(){ if(!confirm('Delete all quality scores?')) return; await api(`/api/book/${current}/reset_stage`,{method:'POST',body:{stage:'qa'}}); qaTab() }
+async function qaFix(ids){ const r = await api(`/api/book/${current}/qa/apply_fix`,{method:'POST',body:{ids}}); alert(`Applied ${r.applied} correction(s) as manual edits.`); qaTab() }
+async function qaRetr(ids){ if(!confirm(`Translate and review ${ids.length} paragraph(s) again?`)) return; const r = await api(`/api/book/${current}/qa/retranslate`,{method:'POST',body:{ids}}); alert(`Queued ${r.queued}. Run the quality check again afterwards.`); refresh() }
+async function logTab(){ const l = await api(`/api/book/${current}/log`); $('#tabc').innerHTML = `<pre>${esc(l.lines.join('\n'))}</pre>` }
+showList();
+</script></body></html>
